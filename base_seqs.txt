@@ -1,0 +1,99 @@
+class base_seqs extends uvm_sequence#(src_xtn);
+
+	`uvm_object_utils(base_seqs)
+	bit[31:0]haddr;
+	bit[2:0] hsize,hbrust;
+	bit hwrite;
+	bit[9:0]hlength;
+	bit[1:0]htrans;
+
+	function new(string name = "base_seqs");
+		super.new(name);
+	endfunction
+endclass
+
+class single_seqs extends base_seqs;
+
+ `uvm_object_utils(single_seqs)
+
+	function new(string name = "single_seqs");
+		super.new(name);
+	endfunction
+
+	task body();
+
+		req = src_xtn::type_id::create("single_seqs");
+		start_item(req);
+	//	$display("4");
+		req.randomize() with {Htrans == 2'b10;Hburst == 3'b000;};
+		finish_item(req);
+	//	$display("5");
+	endtask
+endclass
+
+class increment_seqs extends base_seqs;
+
+	`uvm_object_utils(increment_seqs)
+
+	function new(string name = "increment_seqs");
+		super.new(name);
+	endfunction
+
+	task body();
+
+		req = src_xtn::type_id::create("increment_seqs");
+		start_item(req);
+		req.randomize() with {Htrans==2'b10;Hburst inside {1,3,5,7};};
+	finish_item(req);
+	haddr=req.Haddr;
+	hsize=req.Hsize;
+	hwrite=req.Hwrite;
+	hlength=req.length;
+	hbrust=req.Hburst;
+	htrans=req.Htrans;
+	for(int i=1;i<hlength;i++)
+		begin
+			start_item(req);
+			req.randomize() with{Hsize==hsize;length==hlength;Hburst==hbrust;Hwrite==hwrite;Htrans==2'b11;Haddr==haddr+(2**hsize);};
+			finish_item(req);
+			haddr=req.Haddr;
+		end
+	endtask
+endclass
+
+class wrapping_seqs extends base_seqs;
+
+	`uvm_object_utils(wrapping_seqs)
+	bit[31:0] start_addr,boundary_addr;
+
+	function new(string name = "wrapping_seqs");
+		super.new(name);
+	endfunction
+
+	task body();
+		req = src_xtn::type_id::create("wrapping_seqs");
+		start_item(req);
+		req.randomize() with{Htrans == 2'b10;Hburst inside{2,4,6};};
+	finish_item(req);
+	haddr = req.Haddr;
+	hsize=req.Hsize;
+	hwrite=req.Hwrite;
+	hlength=req.length;
+	
+	start_addr = int'(haddr/(2^hsize)*(hlength))*((2^hsize)*(hlength));
+	boundary_addr = start_addr+((2^hsize)*(hlength));
+	haddr = req.Haddr+(2^hsize);
+	
+	for(int i=1;i<hlength;i++)
+		begin
+			if(haddr == boundary_addr)
+				haddr = start_addr;
+			start_item(req);
+			req.randomize() with {Hwrite==hwrite;Htrans==2'b11;Hsize==hsize;Haddr==haddr;};
+			finish_item(req);
+			haddr = req.Haddr+(2^hsize);
+		end
+	endtask
+endclass
+		
+
